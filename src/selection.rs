@@ -1,12 +1,8 @@
-use rand::Rng;
 use crate::individual::Population;
+use rand::Rng;
 
 /// Tournament selection: pick `k` individuals randomly, return the best.
-pub fn tournament_selection(
-    pop: &Population,
-    k: usize,
-    rng: &mut impl Rng,
-) -> usize {
+pub fn tournament_selection(pop: &Population, k: usize, rng: &mut impl Rng) -> usize {
     let mut best_idx = pop.len();
     let mut best_fitness = f64::NEG_INFINITY;
     for _ in 0..k {
@@ -23,7 +19,10 @@ pub fn tournament_selection(
 /// Roulette wheel (fitness-proportionate) selection.
 /// Returns the selected index. Fitnesses must be non-negative.
 pub fn roulette_wheel_selection(pop: &Population, rng: &mut impl Rng) -> usize {
-    let fitnesses: Vec<f64> = pop.iter().map(|i| i.fitness.unwrap_or(0.0).max(0.0)).collect();
+    let fitnesses: Vec<f64> = pop
+        .iter()
+        .map(|i| i.fitness.unwrap_or(0.0).max(0.0))
+        .collect();
     let total: f64 = fitnesses.iter().sum();
     if total <= 0.0 {
         return rng.gen_range(0..pop.len());
@@ -42,7 +41,9 @@ pub fn roulette_wheel_selection(pop: &Population, rng: &mut impl Rng) -> usize {
 /// is proportional to rank rather than raw fitness.
 pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng) -> usize {
     let n = pop.len();
-    if n == 0 { return 0; }
+    if n == 0 {
+        return 0;
+    }
 
     let mut indexed: Vec<(usize, f64)> = pop
         .iter()
@@ -53,7 +54,10 @@ pub fn rank_based_selection(pop: &Population, pressure: f64, rng: &mut impl Rng)
 
     // Assign rank weights: rank 0 = best, gets highest weight
     let weights: Vec<f64> = (0..n)
-        .map(|rank| 2.0 - pressure + 2.0 * (pressure - 1.0) * ((n - 1 - rank) as f64) / ((n - 1) as f64).max(1.0))
+        .map(|rank| {
+            2.0 - pressure
+                + 2.0 * (pressure - 1.0) * ((n - 1 - rank) as f64) / ((n - 1) as f64).max(1.0)
+        })
         .collect();
 
     let total: f64 = weights.iter().sum();
@@ -92,8 +96,8 @@ pub fn select_parents(
 
 #[cfg(test)]
 mod tests {
-    use crate::Individual;
     use super::*;
+    use crate::Individual;
 
     fn make_pop(fitnesses: Vec<f64>) -> Population {
         fitnesses

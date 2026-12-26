@@ -36,7 +36,12 @@ impl NKLandscape {
             contributions.push(table);
         }
 
-        Self { n, k, dependency, contributions }
+        Self {
+            n,
+            k,
+            dependency,
+            contributions,
+        }
     }
 
     /// Evaluate fitness of a binary genome.
@@ -89,7 +94,9 @@ pub fn rastrigin(x: &[f64]) -> f64 {
 }
 
 pub fn rosenbrock(x: &[f64]) -> f64 {
-    if x.len() < 2 { return 0.0; }
+    if x.len() < 2 {
+        return 0.0;
+    }
     -x.windows(2)
         .map(|w| 100.0 * (w[1] - w[0] * w[0]).powi(2) + (1.0 - w[0]).powi(2))
         .sum::<f64>()
@@ -98,13 +105,18 @@ pub fn rosenbrock(x: &[f64]) -> f64 {
 pub fn ackley(x: &[f64]) -> f64 {
     let n = x.len() as f64;
     let sum_sq: f64 = x.iter().map(|xi| xi * xi).sum();
-    let sum_cos: f64 = x.iter().map(|xi| (2.0 * std::f64::consts::PI * xi).cos()).sum();
+    let sum_cos: f64 = x
+        .iter()
+        .map(|xi| (2.0 * std::f64::consts::PI * xi).cos())
+        .sum();
     -(-20.0 * (-0.2 * (sum_sq / n).sqrt()).exp() - (sum_cos / n).exp() + 20.0 + std::f64::consts::E)
 }
 
 pub fn griewank(x: &[f64]) -> f64 {
     let sum_sq: f64 = x.iter().map(|xi| xi * xi / 4000.0).sum();
-    let prod: f64 = x.iter().enumerate()
+    let prod: f64 = x
+        .iter()
+        .enumerate()
         .map(|(i, xi)| (xi / ((i + 1) as f64).sqrt()).cos())
         .product::<f64>();
     -(1.0 + sum_sq - prod)

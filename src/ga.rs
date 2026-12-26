@@ -1,8 +1,8 @@
+use crate::crossover::{crossover, CrossoverMethod};
+use crate::individual::{evaluate_population, Individual, Population};
+use crate::mutation::{mutate, MutationMethod};
+use crate::selection::{select_parents, SelectionMethod};
 use rand::Rng;
-use crate::individual::{Individual, Population, evaluate_population};
-use crate::selection::{SelectionMethod, select_parents};
-use crate::crossover::{CrossoverMethod, crossover};
-use crate::mutation::{MutationMethod, mutate};
 
 /// Configuration for a genetic algorithm run.
 #[derive(Clone, Debug)]
@@ -29,7 +29,10 @@ impl Default for GAConfig {
             crossover_rate: 0.8,
             selection: SelectionMethod::Tournament { k: 3 },
             crossover: CrossoverMethod::Uniform,
-            mutation: MutationMethod::Gaussian { rate: 0.1, sigma: 0.5 },
+            mutation: MutationMethod::Gaussian {
+                rate: 0.1,
+                sigma: 0.5,
+            },
         }
     }
 }
@@ -53,9 +56,11 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> GAResult
     evaluate_population(&mut pop, fitness_fn);
 
     let mut best_fitness_history = Vec::new();
-    let mut best_ever = pop.iter().max_by(|a, b| {
-        a.fitness.partial_cmp(&b.fitness).unwrap()
-    }).unwrap().clone();
+    let mut best_ever = pop
+        .iter()
+        .max_by(|a, b| a.fitness.partial_cmp(&b.fitness).unwrap())
+        .unwrap()
+        .clone();
     best_fitness_history.push(best_ever.fitness.unwrap());
 
     for _gen in 0..config.max_generations {
@@ -94,9 +99,10 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> GAResult
         pop = new_pop;
 
         // Track best
-        let gen_best = pop.iter().max_by(|a, b| {
-            a.fitness.partial_cmp(&b.fitness).unwrap()
-        }).unwrap();
+        let gen_best = pop
+            .iter()
+            .max_by(|a, b| a.fitness.partial_cmp(&b.fitness).unwrap())
+            .unwrap();
         if gen_best.fitness > best_ever.fitness {
             best_ever = gen_best.clone();
         }
@@ -126,12 +132,18 @@ mod tests {
             crossover_rate: 0.9,
             selection: SelectionMethod::Tournament { k: 3 },
             crossover: CrossoverMethod::Blend { alpha: 0.5 },
-            mutation: MutationMethod::Gaussian { rate: 0.3, sigma: 0.5 },
+            mutation: MutationMethod::Gaussian {
+                rate: 0.3,
+                sigma: 0.5,
+            },
         };
         let result = run_ga(&config, &|x| sphere(x));
         // Should get reasonably close to 0 (fitness close to 0)
-        assert!(result.best_individual.fitness.unwrap() > -1.0,
-            "GA should converge near sphere optimum, got fitness: {:?}", result.best_individual.fitness);
+        assert!(
+            result.best_individual.fitness.unwrap() > -1.0,
+            "GA should converge near sphere optimum, got fitness: {:?}",
+            result.best_individual.fitness
+        );
         assert_eq!(result.best_fitness_history.len(), 201);
     }
 
@@ -146,10 +158,16 @@ mod tests {
             crossover_rate: 0.8,
             selection: SelectionMethod::Tournament { k: 2 },
             crossover: CrossoverMethod::Uniform,
-            mutation: MutationMethod::Gaussian { rate: 0.2, sigma: 0.5 },
+            mutation: MutationMethod::Gaussian {
+                rate: 0.2,
+                sigma: 0.5,
+            },
         };
         let result = run_ga(&config, &|x| sphere(x));
-        assert!(result.best_fitness_history.last().unwrap() > result.best_fitness_history.first().unwrap());
+        assert!(
+            result.best_fitness_history.last().unwrap()
+                > result.best_fitness_history.first().unwrap()
+        );
     }
 
     #[test]
@@ -168,7 +186,10 @@ mod tests {
                 crossover_rate: 0.8,
                 selection: sel.clone(),
                 crossover: CrossoverMethod::Blend { alpha: 0.5 },
-                mutation: MutationMethod::Gaussian { rate: 0.2, sigma: 0.5 },
+                mutation: MutationMethod::Gaussian {
+                    rate: 0.2,
+                    sigma: 0.5,
+                },
             };
             let result = run_ga(&config, &|x| sphere(x));
             assert!(result.best_individual.fitness.unwrap() > -2.0);

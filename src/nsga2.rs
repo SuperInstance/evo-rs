@@ -1,5 +1,5 @@
-use rand::Rng;
 use crate::individual::{Individual, Population};
+use rand::Rng;
 
 /// Check if `a` Pareto-dominates `b` (all objectives >= and at least one >).
 /// We assume we're maximizing all objectives.
@@ -77,7 +77,9 @@ pub fn crowding_distance(pop: &mut Population, front: &[usize]) {
     for m in 0..num_objectives {
         let mut sorted: Vec<usize> = front.to_vec();
         sorted.sort_by(|&a, &b| {
-            pop[a].objectives[m].partial_cmp(&pop[b].objectives[m]).unwrap()
+            pop[a].objectives[m]
+                .partial_cmp(&pop[b].objectives[m])
+                .unwrap()
         });
 
         let f_min = pop[sorted[0]].objectives[m];
@@ -101,7 +103,10 @@ pub fn crowding_comparison(a: &Individual, b: &Individual) -> std::cmp::Ordering
     let rank_a = a.rank.unwrap_or(usize::MAX);
     let rank_b = b.rank.unwrap_or(usize::MAX);
     match rank_a.cmp(&rank_b) {
-        std::cmp::Ordering::Equal => b.crowding_distance.partial_cmp(&a.crowding_distance).unwrap_or(std::cmp::Ordering::Equal),
+        std::cmp::Ordering::Equal => b
+            .crowding_distance
+            .partial_cmp(&a.crowding_distance)
+            .unwrap_or(std::cmp::Ordering::Equal),
         other => other,
     }
 }
@@ -140,10 +145,7 @@ pub struct NSGA2Result {
 }
 
 /// Run NSGA-II for multi-objective optimization.
-pub fn run_nsga2(
-    config: &NSGA2Config,
-    objectives: &[Box<dyn Fn(&[f64]) -> f64>],
-) -> NSGA2Result {
+pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]) -> NSGA2Result {
     let mut rng = rand::thread_rng();
     let _num_obj = objectives.len();
 
@@ -185,13 +187,29 @@ pub fn run_nsga2(
             let p2 = pick();
 
             let (mut c1, mut c2) = if rng.gen::<f64>() < config.crossover_rate {
-                crate::crossover::simulated_binary_crossover(&pop[p1], &pop[p2], 20.0, &config.bounds, &mut rng)
+                crate::crossover::simulated_binary_crossover(
+                    &pop[p1],
+                    &pop[p2],
+                    20.0,
+                    &config.bounds,
+                    &mut rng,
+                )
             } else {
                 (pop[p1].clone(), pop[p2].clone())
             };
 
-            crate::mutation::gaussian_mutation(&mut c1, config.mutation_rate, config.mutation_sigma, &mut rng);
-            crate::mutation::gaussian_mutation(&mut c2, config.mutation_rate, config.mutation_sigma, &mut rng);
+            crate::mutation::gaussian_mutation(
+                &mut c1,
+                config.mutation_rate,
+                config.mutation_sigma,
+                &mut rng,
+            );
+            crate::mutation::gaussian_mutation(
+                &mut c2,
+                config.mutation_rate,
+                config.mutation_sigma,
+                &mut rng,
+            );
 
             c1.objectives = objectives.iter().map(|f| f(&c1.genome)).collect();
             c1.fitness = Some(c1.objectives.iter().sum());
@@ -227,9 +245,7 @@ pub fn run_nsga2(
             } else {
                 let remaining = config.pop_size - new_pop.len();
                 let mut sorted_front: Vec<usize> = front.clone();
-                sorted_front.sort_by(|&a, &b| {
-                    crowding_comparison(&combined[a], &combined[b])
-                });
+                sorted_front.sort_by(|&a, &b| crowding_comparison(&combined[a], &combined[b]));
                 for &i in sorted_front.iter().take(remaining) {
                     new_pop.push(combined[i].clone());
                 }
@@ -249,9 +265,9 @@ pub fn run_nsga2(
 /// Extract the Pareto front from a population.
 pub fn extract_pareto_front(pop: &Population) -> Vec<usize> {
     let n = pop.len();
-    (0..n).filter(|&i| {
-        (0..n).all(|j| j == i || !dominates(&pop[j].objectives, &pop[i].objectives))
-    }).collect()
+    (0..n)
+        .filter(|&i| (0..n).all(|j| j == i || !dominates(&pop[j].objectives, &pop[i].objectives)))
+        .collect()
 }
 
 #[cfg(test)]
@@ -308,7 +324,8 @@ mod tests {
 
         // Two objectives: minimize sum and minimize sum of squares (maximize negatives)
         let obj1: Box<dyn Fn(&[f64]) -> f64> = Box::new(|x: &[f64]| -x.iter().sum::<f64>());
-        let obj2: Box<dyn Fn(&[f64]) -> f64> = Box::new(|x: &[f64]| -x.iter().map(|xi| xi * xi).sum::<f64>());
+        let obj2: Box<dyn Fn(&[f64]) -> f64> =
+            Box::new(|x: &[f64]| -x.iter().map(|xi| xi * xi).sum::<f64>());
 
         let result = run_nsga2(&config, &[obj1, obj2]);
         assert_eq!(result.final_population.len(), 30);
