@@ -29,16 +29,14 @@ pub fn single_point_crossover(
     rng: &mut impl Rng,
 ) -> (Individual, Individual) {
     let len = p1.genome.len().min(p2.genome.len());
-    if len == 0 {
+    if len < 2 {
         return (p1.clone(), p2.clone());
     }
     let point = rng.gen_range(1..len);
     let mut g1 = p1.genome.clone();
     let mut g2 = p2.genome.clone();
-    for i in point..len {
-        g1[i] = p2.genome[i];
-        g2[i] = p1.genome[i];
-    }
+    g1[point..len].copy_from_slice(&p2.genome[point..len]);
+    g2[point..len].copy_from_slice(&p1.genome[point..len]);
     (Individual::new(g1), Individual::new(g2))
 }
 
@@ -59,10 +57,9 @@ pub fn two_point_crossover(
     }
     let mut g1 = p1.genome.clone();
     let mut g2 = p2.genome.clone();
-    for i in pt1..=pt2.min(len - 1) {
-        g1[i] = p2.genome[i];
-        g2[i] = p1.genome[i];
-    }
+    let cut = pt1..=pt2.min(len - 1);
+    g1[cut.clone()].copy_from_slice(&p2.genome[cut.clone()]);
+    g2[cut.clone()].copy_from_slice(&p1.genome[cut]);
     (Individual::new(g1), Individual::new(g2))
 }
 
@@ -82,7 +79,12 @@ pub fn blend_crossover(
             let lo = a.min(b);
             let hi = a.max(b);
             let range = hi - lo;
-            rng.gen_range((lo - alpha * range)..=(hi + alpha * range))
+            let (low, high) = (lo - alpha * range, hi + alpha * range);
+            if low < high && (high - low).is_finite() {
+                rng.gen_range(low..=high)
+            } else {
+                lo
+            }
         })
         .collect();
     let genome2: Vec<f64> = p1
@@ -93,7 +95,12 @@ pub fn blend_crossover(
             let lo = a.min(b);
             let hi = a.max(b);
             let range = hi - lo;
-            rng.gen_range((lo - alpha * range)..=(hi + alpha * range))
+            let (low, high) = (lo - alpha * range, hi + alpha * range);
+            if low < high && (high - low).is_finite() {
+                rng.gen_range(low..=high)
+            } else {
+                lo
+            }
         })
         .collect();
     (Individual::new(genome1), Individual::new(genome2))

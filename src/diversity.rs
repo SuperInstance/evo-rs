@@ -18,8 +18,13 @@ pub fn fitness_sharing(pop: &mut Population, sigma_share: f64) {
             sh_sum += sharing_function(dist, sigma_share);
         }
         let raw_fitness = pop[i].fitness.unwrap_or(0.0);
+        // Crowding must lower fitness whatever its sign.
         shared_fitnesses[i] = if sh_sum > 0.0 {
-            raw_fitness / sh_sum
+            if raw_fitness < 0.0 {
+                raw_fitness * sh_sum
+            } else {
+                raw_fitness / sh_sum
+            }
         } else {
             raw_fitness
         };
@@ -106,7 +111,10 @@ pub fn population_entropy(pop: &Population, bins: usize) -> f64 {
     let mut total_entropy = 0.0;
 
     for d in 0..dim {
-        let vals: Vec<f64> = pop.iter().map(|ind| ind.genome[d]).collect();
+        let vals: Vec<f64> = pop
+            .iter()
+            .filter_map(|ind| ind.genome.get(d).copied())
+            .collect();
         let min_val = vals.iter().cloned().fold(f64::INFINITY, f64::min);
         let max_val = vals.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
 

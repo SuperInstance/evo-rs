@@ -70,7 +70,10 @@ impl GPTree {
         terminals: &[GPTerminal],
         rng: &mut impl Rng,
     ) -> Self {
-        if max_depth <= 1 || rng.gen::<f64>() < 0.3 {
+        if max_depth <= 1 || functions.is_empty() || rng.gen::<f64>() < 0.3 {
+            if terminals.is_empty() {
+                return GPTree::Terminal(GPTerminal::Const(0.0));
+            }
             let term = terminals[rng.gen_range(0..terminals.len())].clone();
             GPTree::Terminal(term)
         } else {
@@ -90,6 +93,8 @@ impl GPTree {
         let mut path = Vec::new();
         let mut current = self;
         let mut remaining = target;
+        // Not a `while let`: the loop also ends from inside the arm.
+        #[allow(clippy::while_let_loop)]
         'outer: loop {
             if let GPTree::Function { children, .. } = current {
                 if remaining == 0 {

@@ -1,4 +1,4 @@
-use crate::individual::{Individual, Population};
+use crate::individual::{check_shape, clip, worst_if_nan, EvoError, Individual, Population};
 use rand::Rng;
 
 /// Check if `a` Pareto-dominates `b` (all objectives >= and at least one >).
@@ -76,11 +76,7 @@ pub fn crowding_distance(pop: &mut Population, front: &[usize]) {
 
     for m in 0..num_objectives {
         let mut sorted: Vec<usize> = front.to_vec();
-        sorted.sort_by(|&a, &b| {
-            pop[a].objectives[m]
-                .partial_cmp(&pop[b].objectives[m])
-                .unwrap()
-        });
+        sorted.sort_by(|&a, &b| pop[a].objectives[m].total_cmp(&pop[b].objectives[m]));
 
         let f_min = pop[sorted[0]].objectives[m];
         let f_max = pop[sorted[sorted.len() - 1]].objectives[m];
@@ -88,7 +84,7 @@ pub fn crowding_distance(pop: &mut Population, front: &[usize]) {
         pop[sorted[0]].crowding_distance = f64::INFINITY;
         pop[sorted[sorted.len() - 1]].crowding_distance = f64::INFINITY;
 
-        if (f_max - f_min).abs() > 1e-10 {
+        if f_max - f_min > 0.0 && (f_max - f_min).is_finite() {
             for k in 1..sorted.len() - 1 {
                 let prev = pop[sorted[k - 1]].objectives[m];
                 let next = pop[sorted[k + 1]].objectives[m];
@@ -144,19 +140,49 @@ pub struct NSGA2Result {
     pub generations: usize,
 }
 
-/// Run NSGA-II for multi-objective optimization.
+/// Run NSGA-II, maximizing every objective. A configuration that
+/// [`try_run_nsga2`] rejects gives an empty population and zero generations.
+#[allow(clippy::type_complexity)]
 pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]) -> NSGA2Result {
+    try_run_nsga2(config, objectives).unwrap_or_else(|_| NSGA2Result {
+        final_population: Vec::new(),
+        generations: 0,
+    })
+}
+
+/// Run NSGA-II, or say why the configuration cannot be used.
+#[allow(clippy::type_complexity)]
+pub fn try_run_nsga2(
+    config: &NSGA2Config,
+    objectives: &[Box<dyn Fn(&[f64]) -> f64>],
+) -> Result<NSGA2Result, EvoError> {
+    check_shape(config.pop_size, config.genome_len, &config.bounds)?;
+    if objectives.is_empty() {
+        return Err(EvoError("there are no objectives"));
+    }
+    if !(config.mutation_sigma >= 0.0 && config.mutation_sigma.is_finite()) {
+        return Err(EvoError("mutation_sigma must be zero or more"));
+    }
     let mut rng = rand::thread_rng();
-    let _num_obj = objectives.len();
 
     // Initialize
+    let bounds: Vec<(f64, f64)> = config
+        .bounds
+        .iter()
+        .copied()
+        .cycle()
+        .take(config.genome_len)
+        .collect();
     let mut pop: Population = (0..config.pop_size)
         .map(|_| Individual::random(config.genome_len, &config.bounds, &mut rng))
         .collect();
 
     // Evaluate objectives
     for ind in pop.iter_mut() {
-        ind.objectives = objectives.iter().map(|f| f(&ind.genome)).collect();
+        ind.objectives = objectives
+            .iter()
+            .map(|f| worst_if_nan(f(&ind.genome)))
+            .collect();
         ind.fitness = Some(ind.objectives.iter().sum());
     }
 
@@ -176,7 +202,8 @@ pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]
             let mut pick = || {
                 let i = rng.gen_range(0..pop.len());
                 let j = rng.gen_range(0..pop.len());
-                if crowding_comparison(&pop[i], &pop[j]) == std::cmp::Ordering::Less {
+                // Less means `i` comes first: lower rank, or less crowded.
+                if crowding_comparison(&pop[i], &pop[j]) == std::cmp::Ordering::Greater {
                     j
                 } else {
                     i
@@ -188,11 +215,7 @@ pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]
 
             let (mut c1, mut c2) = if rng.gen::<f64>() < config.crossover_rate {
                 crate::crossover::simulated_binary_crossover(
-                    &pop[p1],
-                    &pop[p2],
-                    20.0,
-                    &config.bounds,
-                    &mut rng,
+                    &pop[p1], &pop[p2], 20.0, &bounds, &mut rng,
                 )
             } else {
                 (pop[p1].clone(), pop[p2].clone())
@@ -211,9 +234,17 @@ pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]
                 &mut rng,
             );
 
-            c1.objectives = objectives.iter().map(|f| f(&c1.genome)).collect();
+            clip(&mut c1.genome, &config.bounds);
+            c1.objectives = objectives
+                .iter()
+                .map(|f| worst_if_nan(f(&c1.genome)))
+                .collect();
             c1.fitness = Some(c1.objectives.iter().sum());
-            c2.objectives = objectives.iter().map(|f| f(&c2.genome)).collect();
+            clip(&mut c2.genome, &config.bounds);
+            c2.objectives = objectives
+                .iter()
+                .map(|f| worst_if_nan(f(&c2.genome)))
+                .collect();
             c2.fitness = Some(c2.objectives.iter().sum());
 
             offspring.push(c1);
@@ -223,7 +254,7 @@ pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]
         }
 
         // Combine parent + offspring
-        let mut combined: Population = pop.into_iter().chain(offspring.into_iter()).collect();
+        let mut combined: Population = pop.into_iter().chain(offspring).collect();
         for ind in combined.iter_mut() {
             ind.rank = None;
             ind.crowding_distance = 0.0;
@@ -256,10 +287,10 @@ pub fn run_nsga2(config: &NSGA2Config, objectives: &[Box<dyn Fn(&[f64]) -> f64>]
         pop = new_pop;
     }
 
-    NSGA2Result {
+    Ok(NSGA2Result {
         final_population: pop,
         generations: config.max_generations,
-    }
+    })
 }
 
 /// Extract the Pareto front from a population.
@@ -271,6 +302,7 @@ pub fn extract_pareto_front(pop: &Population) -> Vec<usize> {
 }
 
 #[cfg(test)]
+#[allow(clippy::type_complexity)]
 mod tests {
     use super::*;
 
@@ -332,7 +364,7 @@ mod tests {
 
         // Should have a Pareto front
         let front = extract_pareto_front(&result.final_population);
-        assert!(front.len() > 0);
+        assert!(!front.is_empty());
         assert!(front.len() <= 30);
     }
 

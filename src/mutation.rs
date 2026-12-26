@@ -3,7 +3,10 @@ use rand::Rng;
 
 /// Gaussian mutation: add N(0, sigma) to each gene with probability `rate`.
 pub fn gaussian_mutation(ind: &mut Individual, rate: f64, sigma: f64, rng: &mut impl Rng) {
-    let normal = rand_distr::Normal::new(0.0, sigma).unwrap();
+    // A sigma that is not finite changes nothing.
+    let Ok(normal) = rand_distr::Normal::new(0.0, sigma) else {
+        return;
+    };
     for gene in ind.genome.iter_mut() {
         if rng.gen::<f64>() < rate {
             *gene += rng.sample(normal);
@@ -21,7 +24,9 @@ pub fn uniform_mutation(
     for (i, gene) in ind.genome.iter_mut().enumerate() {
         if rng.gen::<f64>() < rate {
             if let Some((lo, hi)) = bounds.get(i) {
-                *gene = rng.gen_range(*lo..*hi);
+                if lo <= hi && (hi - lo).is_finite() {
+                    *gene = rng.gen_range(*lo..=*hi);
+                }
             }
         }
     }
@@ -119,7 +124,7 @@ mod tests {
         let mut rng = rand::thread_rng();
         uniform_mutation(&mut ind, 1.0, &bounds, &mut rng);
         for &g in &ind.genome {
-            assert!(g >= 0.0 && g <= 10.0);
+            assert!((0.0..=10.0).contains(&g));
         }
     }
 

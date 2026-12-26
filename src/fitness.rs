@@ -13,6 +13,8 @@ pub struct NKLandscape {
 
 impl NKLandscape {
     pub fn new(n: usize, k: usize, rng: &mut impl Rng) -> Self {
+        // k counts other genes, and each table has 2^(k + 1) entries.
+        let k = k.min(n.saturating_sub(1)).min(20);
         let mut dependency = Vec::with_capacity(n);
         let mut contributions = Vec::with_capacity(n);
 
@@ -132,7 +134,7 @@ mod tests {
         let landscape = NKLandscape::new(10, 3, &mut rng);
         let genome = vec![1, 0, 1, 1, 0, 0, 1, 0, 1, 1];
         let fit = landscape.fitness(&genome);
-        assert!(fit >= 0.0 && fit <= 1.0);
+        assert!((0.0..=1.0).contains(&fit));
     }
 
     #[test]
@@ -140,7 +142,7 @@ mod tests {
         let mut rng = rand::thread_rng();
         let landscape = NKLandscape::new(8, 4, &mut rng);
         let r = landscape.ruggedness();
-        assert!(r >= 0.0 && r <= 1.0);
+        assert!((0.0..=1.0).contains(&r));
     }
 
     #[test]

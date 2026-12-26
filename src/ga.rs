@@ -1,5 +1,7 @@
 use crate::crossover::{crossover, CrossoverMethod};
-use crate::individual::{evaluate_population, Individual, Population};
+use crate::individual::{
+    check_shape, clip, evaluate_population, key, no_individual, EvoError, Individual, Population,
+};
 use crate::mutation::{mutate, MutationMethod};
 use crate::selection::{select_parents, SelectionMethod};
 use rand::Rng;
@@ -45,8 +47,49 @@ pub struct GAResult {
     pub generations: usize,
 }
 
-/// Run a genetic algorithm.
+/// Run the GA. A configuration that [`try_run_ga`] rejects gives an empty
+/// individual, an empty history and zero generations.
 pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> GAResult {
+    try_run_ga(config, fitness_fn).unwrap_or_else(|_| GAResult {
+        best_individual: no_individual(),
+        best_fitness_history: Vec::new(),
+        generations: 0,
+    })
+}
+
+fn check(config: &GAConfig) -> Result<(), EvoError> {
+    check_shape(config.pop_size, config.genome_len, &config.bounds)?;
+    match config.selection {
+        SelectionMethod::Tournament { k: 0 } => return Err(EvoError("tournament k is zero")),
+        SelectionMethod::RankBased { pressure } if !(1.0..=2.0).contains(&pressure) => {
+            return Err(EvoError("rank pressure must be between 1 and 2"));
+        }
+        _ => {}
+    }
+    if let CrossoverMethod::Blend { alpha } = config.crossover {
+        if !(alpha >= 0.0 && alpha.is_finite()) {
+            return Err(EvoError("blend alpha must be zero or more"));
+        }
+    }
+    let sigma_ok = match &config.mutation {
+        MutationMethod::Gaussian { sigma, .. } => sigma.is_finite() && *sigma >= 0.0,
+        MutationMethod::Uniform { bounds, .. } => bounds
+            .iter()
+            .all(|&(lo, hi)| lo <= hi && (hi - lo).is_finite()),
+    };
+    if !sigma_ok {
+        return Err(EvoError("mutation sigma or bounds are invalid"));
+    }
+    Ok(())
+}
+
+/// Run the GA, or say why the configuration cannot be used. Genes are kept
+/// inside `config.bounds`. A NaN fitness counts as the worst.
+pub fn try_run_ga(
+    config: &GAConfig,
+    fitness_fn: &dyn Fn(&[f64]) -> f64,
+) -> Result<GAResult, EvoError> {
+    check(config)?;
     let mut rng = rand::thread_rng();
 
     // Initialize population
@@ -58,14 +101,14 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> GAResult
     let mut best_fitness_history = Vec::new();
     let mut best_ever = pop
         .iter()
-        .max_by(|a, b| a.fitness.partial_cmp(&b.fitness).unwrap())
+        .max_by(|a, b| key(a).total_cmp(&key(b)))
         .unwrap()
         .clone();
     best_fitness_history.push(best_ever.fitness.unwrap());
 
     for _gen in 0..config.max_generations {
         // Sort by fitness descending
-        pop.sort_by(|a, b| b.fitness.partial_cmp(&a.fitness).unwrap());
+        pop.sort_by(|a, b| key(b).total_cmp(&key(a)));
 
         // Elitism: keep top N
         let mut new_pop: Population = pop[..config.elite_count.min(pop.len())].to_vec();
@@ -86,6 +129,8 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> GAResult
 
             mutate(&mut c1, &config.mutation, &mut rng);
             mutate(&mut c2, &config.mutation, &mut rng);
+            clip(&mut c1.genome, &config.bounds);
+            clip(&mut c2.genome, &config.bounds);
             c1.fitness = None;
             c2.fitness = None;
 
@@ -99,21 +144,18 @@ pub fn run_ga(config: &GAConfig, fitness_fn: &dyn Fn(&[f64]) -> f64) -> GAResult
         pop = new_pop;
 
         // Track best
-        let gen_best = pop
-            .iter()
-            .max_by(|a, b| a.fitness.partial_cmp(&b.fitness).unwrap())
-            .unwrap();
+        let gen_best = pop.iter().max_by(|a, b| key(a).total_cmp(&key(b))).unwrap();
         if gen_best.fitness > best_ever.fitness {
             best_ever = gen_best.clone();
         }
         best_fitness_history.push(best_ever.fitness.unwrap());
     }
 
-    GAResult {
+    Ok(GAResult {
         best_individual: best_ever,
         best_fitness_history,
         generations: config.max_generations,
-    }
+    })
 }
 
 #[cfg(test)]
