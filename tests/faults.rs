@@ -1,3 +1,4 @@
+#![allow(clippy::type_complexity)]
 use evo_rs::*;
 use rand::{rngs::StdRng, SeedableRng};
 
