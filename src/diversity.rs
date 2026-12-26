@@ -4,7 +4,9 @@ use crate::individual::Population;
 /// Uses a sharing function based on Euclidean distance with threshold `sigma_share`.
 pub fn fitness_sharing(pop: &mut Population, sigma_share: f64) {
     let n = pop.len();
-    if n == 0 { return; }
+    if n == 0 {
+        return;
+    }
 
     let _dim = pop[0].genome.len();
     let mut shared_fitnesses = vec![0.0; n];
@@ -16,7 +18,16 @@ pub fn fitness_sharing(pop: &mut Population, sigma_share: f64) {
             sh_sum += sharing_function(dist, sigma_share);
         }
         let raw_fitness = pop[i].fitness.unwrap_or(0.0);
-        shared_fitnesses[i] = if sh_sum > 0.0 { raw_fitness / sh_sum } else { raw_fitness };
+        // Crowding must lower fitness whatever its sign.
+        shared_fitnesses[i] = if sh_sum > 0.0 {
+            if raw_fitness < 0.0 {
+                raw_fitness * sh_sum
+            } else {
+                raw_fitness / sh_sum
+            }
+        } else {
+            raw_fitness
+        };
     }
 
     for (i, ind) in pop.iter_mut().enumerate() {
@@ -34,10 +45,7 @@ fn sharing_function(dist: f64, sigma: f64) -> f64 {
 
 /// Crowding-based diversity maintenance: replace the most similar individual
 /// in the population with a new one if it's better.
-pub fn crowding_replacement(
-    pop: &mut Population,
-    new_ind: crate::individual::Individual,
-) {
+pub fn crowding_replacement(pop: &mut Population, new_ind: crate::individual::Individual) {
     if pop.is_empty() {
         pop.push(new_ind);
         return;
@@ -65,7 +73,8 @@ pub fn crowding_replacement(
 
 /// Compute Euclidean distance between two vectors.
 pub fn euclidean_distance(a: &[f64], b: &[f64]) -> f64 {
-    a.iter().zip(b.iter())
+    a.iter()
+        .zip(b.iter())
         .map(|(x, y)| (x - y).powi(2))
         .sum::<f64>()
         .sqrt()
@@ -74,7 +83,9 @@ pub fn euclidean_distance(a: &[f64], b: &[f64]) -> f64 {
 /// Compute population diversity as average pairwise distance.
 pub fn avg_pairwise_distance(pop: &Population) -> f64 {
     let n = pop.len();
-    if n < 2 { return 0.0; }
+    if n < 2 {
+        return 0.0;
+    }
     let mut total = 0.0;
     let mut count = 0;
     for i in 0..n {
@@ -88,19 +99,28 @@ pub fn avg_pairwise_distance(pop: &Population) -> f64 {
 
 /// Compute population entropy as a diversity metric.
 pub fn population_entropy(pop: &Population, bins: usize) -> f64 {
-    if pop.is_empty() || bins == 0 { return 0.0; }
+    if pop.is_empty() || bins == 0 {
+        return 0.0;
+    }
 
     let dim = pop[0].genome.len();
-    if dim == 0 { return 0.0; }
+    if dim == 0 {
+        return 0.0;
+    }
 
     let mut total_entropy = 0.0;
 
     for d in 0..dim {
-        let vals: Vec<f64> = pop.iter().map(|ind| ind.genome[d]).collect();
+        let vals: Vec<f64> = pop
+            .iter()
+            .filter_map(|ind| ind.genome.get(d).copied())
+            .collect();
         let min_val = vals.iter().cloned().fold(f64::INFINITY, f64::min);
         let max_val = vals.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
 
-        if (max_val - min_val).abs() < 1e-10 { continue; }
+        if (max_val - min_val).abs() < 1e-10 {
+            continue;
+        }
 
         let mut histogram = vec![0usize; bins];
         for &v in &vals {
@@ -110,7 +130,8 @@ pub fn population_entropy(pop: &Population, bins: usize) -> f64 {
         }
 
         let n = pop.len() as f64;
-        let entropy: f64 = histogram.iter()
+        let entropy: f64 = histogram
+            .iter()
             .filter(|&&c| c > 0)
             .map(|&c| {
                 let p = c as f64 / n;
@@ -127,7 +148,9 @@ pub fn population_entropy(pop: &Population, bins: usize) -> f64 {
 /// Spacing metric: measures how evenly spread the Pareto front is.
 pub fn spacing(pop: &Population) -> f64 {
     let n = pop.len();
-    if n < 2 { return 0.0; }
+    if n < 2 {
+        return 0.0;
+    }
 
     let num_obj = pop[0].objectives.len().max(1);
     let mut distances = Vec::with_capacity(n);
@@ -135,9 +158,15 @@ pub fn spacing(pop: &Population) -> f64 {
     for i in 0..n {
         let mut min_dist = f64::INFINITY;
         for j in 0..n {
-            if i == j { continue; }
+            if i == j {
+                continue;
+            }
             let d: f64 = (0..num_obj)
-                .map(|k| (pop[i].objectives.get(k).unwrap_or(&0.0) - pop[j].objectives.get(k).unwrap_or(&0.0)).abs())
+                .map(|k| {
+                    (pop[i].objectives.get(k).unwrap_or(&0.0)
+                        - pop[j].objectives.get(k).unwrap_or(&0.0))
+                    .abs()
+                })
                 .sum();
             if d < min_dist {
                 min_dist = d;
@@ -213,9 +242,7 @@ mod tests {
 
     #[test]
     fn test_population_entropy_uniform() {
-        let pop: Population = (0..10)
-            .map(|_| Individual::new(vec![5.0]))
-            .collect();
+        let pop: Population = (0..10).map(|_| Individual::new(vec![5.0])).collect();
         let entropy = population_entropy(&pop, 5);
         assert!(entropy.abs() < 1e-10);
     }
